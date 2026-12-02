@@ -15,7 +15,8 @@ const EnvironmentSchema = z.object({
   ipl_penalty: z.number().min(0, 'Minimal 0').optional(),
   ipl_unbuilt_discount: z.number().min(0, 'Minimal 0').max(100, 'Maksimal 100%').optional(),
   ipl_unoccupied_discount: z.number().min(0, 'Minimal 0').max(100, 'Maksimal 100%').optional(),
-  pam_cost: z.number().min(0, 'Minimal 0')
+  pam_cost: z.number().min(0, 'Minimal 0'),
+  show_bill: z.number().int().min(0).max(1).optional()
 })
 
 type EnvironmentSchema = z.infer<typeof EnvironmentSchema>
@@ -28,7 +29,8 @@ const form = reactive<EnvironmentSchema>({
   ipl_penalty: 0,
   ipl_unbuilt_discount: 50,
   ipl_unoccupied_discount: 80,
-  pam_cost: 0
+  pam_cost: 0,
+  show_bill: 1
 })
 
 /* =========================
@@ -224,6 +226,24 @@ onMounted(() => getData())
             >
           </UFormField>
         </div>
+      </UCard>
+
+      <UCard :ui="{ body: 'p-6', header: 'bg-gray-50/50 py-3' }">
+        <template #header>
+          <div class="flex items-center gap-2">
+            <UIcon name="i-lucide-smartphone" class="text-emerald-600 w-5 h-5" />
+            <span class="font-bold text-gray-700">Tampilan Mobile</span>
+          </div>
+        </template>
+
+        <UFormField name="show_bill" label="Tampilkan List Tagihan di Mobile">
+          <UCheckbox
+            :model-value="form.show_bill === 1"
+            label="Tampilkan daftar tagihan pada aplikasi mobile"
+            description="Jika dinonaktifkan, endpoint daftar tagihan akan mengembalikan data kosong ([]) untuk aplikasi mobile."
+            @update:model-value="(val) => { form.show_bill = val ? 1 : 0 }"
+          />
+        </UFormField>
       </UCard>
 
       <div
