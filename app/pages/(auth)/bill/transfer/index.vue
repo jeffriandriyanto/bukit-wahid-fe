@@ -349,7 +349,7 @@ onMounted(() => {
           {{ formatCurrency(balances.cash_balance) }}
         </p>
         <p class="text-[11px] text-white/70 mt-1">
-          Uang tunai siap pakai di bendahara
+          Uang tunai
         </p>
       </div>
 
