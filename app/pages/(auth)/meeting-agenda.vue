@@ -80,12 +80,12 @@ const AgendaFormSchema = z.object({
   title: z.string().min(1, 'Judul agenda wajib diisi'),
   fors: z.array(z.string()).default([]),
   description: z.string().min(1, 'Deskripsi wajib diisi'),
-  location: z.string().optional(),
+  location: z.string().optional().nullable(),
   start_date: z.any().refine((val) => !!val, 'Tanggal mulai wajib diisi'),
   start_time: z.any().refine((val) => !!val, 'Jam mulai wajib diisi'),
-  end_date: z.any().optional(),
-  end_time: z.any().optional(),
-  summary_note: z.string().optional(),
+  end_date: z.any().optional().nullable(),
+  end_time: z.any().optional().nullable(),
+  summary_note: z.string().optional().nullable(),
   summary_file: z.string().optional().nullable()
 })
 
@@ -154,6 +154,8 @@ const openEditModal = async (row: any) => {
 
   Object.assign(form, {
     ...row,
+    location: row.location || '',
+    description: row.description || '',
     start_date: parseToCalendarDate(row.start_date),
     start_time: parseToTime(row.start_time),
     end_date: row.end_date ? parseToCalendarDate(row.end_date) : null,
@@ -214,11 +216,20 @@ const saveData = async (event: FormSubmitEvent<AgendaFormSchema>) => {
     let finalSummaryFile = form.summary_file
     if (summaryFileRaw.value) {
       const uploadRes = await fileUpload(summaryFileRaw.value)
-      if (uploadRes) finalSummaryFile = uploadRes
+      if (!uploadRes) {
+        toast.add({
+          title:
+            'Gagal mengunggah file laporan. Pastikan format dan ukuran file sesuai (maks. 25MB).',
+          color: 'error'
+        })
+        return
+      }
+      finalSummaryFile = uploadRes
     }
 
     const payload = {
       ...event.data,
+      location: event.data.location || '',
       start_date: formatDOB(event.data.start_date),
       start_time: formatTimeValue(event.data.start_time),
       end_date: event.data.end_date ? formatDOB(event.data.end_date) : null,
@@ -227,8 +238,8 @@ const saveData = async (event: FormSubmitEvent<AgendaFormSchema>) => {
         : null,
       fors: event.data.fors || [],
       // Masukkan ke payload
-      summary_note: event.data.summary_note,
-      summary_file: finalSummaryFile
+      summary_note: event.data.summary_note || '',
+      summary_file: finalSummaryFile || null
     }
 
     const url = mode.value === 'add' ? '/agenda' : `/agenda/${editingId.value}`
@@ -238,6 +249,7 @@ const saveData = async (event: FormSubmitEvent<AgendaFormSchema>) => {
 
     if (res.status === 1) {
       toast.add({ title: 'Berhasil menyimpan data', color: 'success' })
+      summaryFileRaw.value = null
       isOpen.value = false
       getData()
     }
