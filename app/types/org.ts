@@ -4,7 +4,9 @@ export type Mode = 'add' | 'edit'
 export interface OrgNode {
   id: string
   title: string
-  parent: string
+  parent: string | null
+  type?: string | null
+  is_admin?: boolean
   name: string
   incumbent_id?: string
   avatar?: string
@@ -15,7 +17,8 @@ export interface OrgNode {
 export interface BEResponseNode {
   id: string
   name: string
-  type: string
+  parent?: string | null
+  type: string | null
   is_admin: boolean
   children?: BEResponseNode[]
 }

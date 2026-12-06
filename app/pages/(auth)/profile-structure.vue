@@ -34,8 +34,8 @@ const orgFormSchema = z.object({
 
 const orgFormAssignSchema = z.object({
   position: z.string().min(1, 'Jabatan wajib diisi'),
-  person: z.string().min(1, 'Nama wajib diisi'),
-  signature: z.string().optional()
+  person: z.string().nullable().optional(),
+  signature: z.string().nullable().optional()
 })
 
 const orgFormRTSchema = z.object({
@@ -66,7 +66,7 @@ const form = reactive<OrgFormSchema>({
 
 const formAssign = reactive<OrgFormAssignSchema>({
   position: '',
-  person: '',
+  person: null,
   signature: ''
 })
 
@@ -92,10 +92,15 @@ const resetForm = () => {
 }
 
 const resetFormAssign = () => {
-  formAssign.person = ''
+  formAssign.person = null
   formAssign.position = ''
   formAssign.signature = ''
   signatureFile.value = null
+}
+
+const handleClearAssignPerson = () => {
+  formAssign.person = null
+  clearImage()
 }
 
 const openAddModal = () => {
@@ -114,13 +119,25 @@ const openEditModal = async (node: OrgNode) => {
 const openEditAssignModal = async (node: OrgNode) => {
   resetFormAssign()
 
-  formAssign.person = node?.incumbent_id || ''
+  formAssign.person = node?.incumbent_id || null
   formAssign.position = node.id
-  formAssign.signature = node.signature
+  formAssign.signature = node.signature || ''
   isOpenAssign.value = true;
 }
 
+const hasProtectedNode = (node?: OrgNode): boolean => {
+  if (!node) return true
+  if (node.is_admin || Boolean(node.type) || !node.parent) return true
+  return (node.children ?? []).some((child) => hasProtectedNode(child))
+}
+
+const canDeleteSelectedPosition = computed(() => {
+  if (!selectedPosition.value) return false
+  return !hasProtectedNode(selectedPosition.value)
+})
+
 const deletePosition = async () => {
+  if (!canDeleteSelectedPosition.value) return
   isOpen.value = false
   const ok = await confirm({
     title: 'Hapus Data Struktur?',
@@ -212,11 +229,12 @@ const saveData = async (event: FormSubmitEvent<OrgFormSchema>) => {
   }
 }
 
-const saveAssignData = async (event: FormSubmitEvent<OrgFormSchema>) => {
+const saveAssignData = async (event: FormSubmitEvent<OrgFormAssignSchema>) => {
   isLoading.value = true
   try {
-    let finalImageUrl = formAssign.signature
-    if (signatureFile.value) {
+    const personId = event.data.person || null
+    let finalImageUrl = formAssign.signature || null
+    if (personId && signatureFile.value) {
       const uploadRes = await fileUpload(signatureFile.value)
       if (uploadRes) finalImageUrl = uploadRes
       else {
@@ -225,8 +243,9 @@ const saveAssignData = async (event: FormSubmitEvent<OrgFormSchema>) => {
     }
 
     const payload = {
-      ...event.data,
-      signature: finalImageUrl
+      position: event.data.position,
+      person: personId,
+      signature: personId ? finalImageUrl : null
     }
 
     const response = await useApi<BEResponseNode>('/position/assign', {
@@ -235,7 +254,10 @@ const saveAssignData = async (event: FormSubmitEvent<OrgFormSchema>) => {
     })
 
     if (response.status === 1) {
-      toast.add({ title: 'Berhasil assign pejabat', color: 'success' })
+      toast.add({
+        title: personId ? 'Berhasil assign pejabat' : 'Berhasil mengosongkan pejabat',
+        color: 'success'
+      })
       isOpenAssign.value = false
       if (activeTab.value === '0') fetchRw()
       else fetchRt()
@@ -343,7 +365,7 @@ definePageMeta({
 
           <div class="flex w-full items-center justify-between gap-2">
             <UButton
-              v-if="mode === 'edit'"
+              v-if="mode === 'edit' && canDeleteSelectedPosition"
               variant="subtle"
               @click="deletePosition"
             >
@@ -404,19 +426,21 @@ definePageMeta({
           @submit="saveAssignData"
         >
           <!-- LEVEL -->
-          <UFormField name="person" required class="w-full">
+          <UFormField name="person" class="w-full">
             <USelectMenu
               v-model="formAssign.person"
               :items="dropdownResidentAction"
               :search-input="{ placeholder: 'Cari nama pejabat...' }"
               searchable
+              clear
               class="w-full"
               placeholder="Pilih Pejabat"
               value-key="key"
+              @clear="handleClearAssignPerson"
             />
           </UFormField>
 
-          <UFormField name="signature">
+          <UFormField v-if="formAssign.person" name="signature">
             <div class="w-full">
               <div
                 v-if="formAssign.signature"

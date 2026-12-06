@@ -10,6 +10,9 @@ export const buildOrgTree = (list: any[]): OrgNode | null => {
     map[item.id] = {
       id: item.id,
       title: item.name,
+      parent: item.parent ?? null,
+      type: item.type ?? null,
+      is_admin: Boolean(item.is_admin),
       name: item.incumbent?.name || 'Belum diisi',
       incumbent_id: item?.incumbent?.id || null,
       avatar: item?.incumbent?.avatar || '',
