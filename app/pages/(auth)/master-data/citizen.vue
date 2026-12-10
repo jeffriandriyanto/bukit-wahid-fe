@@ -15,6 +15,10 @@ const {
   mode,
   loading,
   isOpenPassword,
+  isOpenResetPassword,
+  resetPasswordTarget,
+  loadingResetPassword,
+  resetPasswordWaInfo,
   isFilterModalOpen,
   avatarFile,
   excelInput,
@@ -48,6 +52,8 @@ const {
   confirmDelete,
   openPasswordModal,
   handleUpdatePassword,
+  openResetPasswordModal,
+  handleResetPassword,
   applyFilters,
   resetFilters,
   excelActions,
@@ -536,6 +542,19 @@ const {
 
         <template #action-cell="{ row }">
           <div class="flex gap-1">
+            <UTooltip
+              v-if="row.original.user?.username || row.original.username"
+              text="Reset Password Default & Kirim WA"
+            >
+              <UButton
+                icon="i-lucide-rotate-ccw"
+                variant="ghost"
+                color="primary"
+                size="sm"
+                @click="openResetPasswordModal(row.original)"
+              />
+            </UTooltip>
+
             <UTooltip text="Ganti Password">
               <UButton
                 icon="i-lucide-key-round"
@@ -613,6 +632,99 @@ const {
             />
           </div>
         </UForm>
+      </template>
+    </UModal>
+
+    <!-- Reset Default Password Modal -->
+    <UModal v-model:open="isOpenResetPassword" :ui="{ content: 'max-w-md' }">
+      <template #header>
+        <div class="flex items-center gap-2 font-bold text-gray-900">
+          <UIcon name="i-lucide-rotate-ccw" class="text-primary-600" />
+          <span>Konfirmasi Reset Password</span>
+        </div>
+      </template>
+
+      <template #body>
+        <div class="space-y-4">
+          <p class="text-sm text-gray-700">
+            Apakah Anda yakin ingin mereset password warga ini ke password default (<code class="font-mono font-semibold">bwr2026!</code>) dan mengirimkan detail login via WhatsApp?
+          </p>
+
+          <div class="rounded-xl border border-gray-200 bg-gray-50 p-3.5 space-y-2 text-sm">
+            <div class="flex justify-between gap-2">
+              <span class="text-gray-500">Nama Warga</span>
+              <span class="font-semibold text-gray-900 text-right">
+                {{ resetPasswordTarget?.name || '-' }}
+              </span>
+            </div>
+            <div class="flex justify-between gap-2">
+              <span class="text-gray-500">Username</span>
+              <span class="font-mono font-semibold text-gray-900">
+                {{ resetPasswordTarget?.user?.username || resetPasswordTarget?.username || '-' }}
+              </span>
+            </div>
+            <div class="flex justify-between gap-2">
+              <span class="text-gray-500">Password Default</span>
+              <span class="font-mono font-semibold text-gray-900">bwr2026!</span>
+            </div>
+            <div class="flex justify-between gap-2">
+              <span class="text-gray-500">Nomor WA Tujuan</span>
+              <span class="font-mono font-semibold text-gray-900 text-right">
+                {{ resetPasswordWaInfo.raw || '-' }}
+                <span
+                  v-if="resetPasswordWaInfo.source === 'head' && resetPasswordWaInfo.headName"
+                  class="block text-xs font-sans font-normal text-gray-500"
+                >
+                  (via Kepala Keluarga: {{ resetPasswordWaInfo.headName }})
+                </span>
+              </span>
+            </div>
+          </div>
+
+          <div
+            v-if="!resetPasswordWaInfo.valid"
+            class="flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800"
+          >
+            <UIcon name="i-lucide-alert-triangle" class="w-5 h-5 shrink-0 text-amber-600 mt-0.5" />
+            <div>
+              <p class="font-semibold">Nomor WhatsApp tidak valid</p>
+              <p class="text-xs mt-0.5">
+                {{ resetPasswordWaInfo.reason }}. Silakan lengkapi nomor HP warga atau Kepala Keluarga terlebih dahulu.
+              </p>
+            </div>
+          </div>
+
+          <div
+            v-else
+            class="flex items-start gap-2.5 rounded-xl border border-primary-200 bg-primary-50 p-3 text-sm text-primary-800"
+          >
+            <UIcon name="i-lucide-check-circle-2" class="w-5 h-5 shrink-0 text-primary-600 mt-0.5" />
+            <div>
+              <p class="font-semibold">Nomor WhatsApp valid</p>
+              <p class="text-xs mt-0.5">
+                Notifikasi reset password akan dikirim ke <span class="font-mono font-semibold">{{ resetPasswordWaInfo.formatted }}</span>.
+              </p>
+            </div>
+          </div>
+        </div>
+      </template>
+
+      <template #footer>
+        <div class="flex justify-end gap-2 w-full">
+          <UButton
+            variant="ghost"
+            color="neutral"
+            label="Batal"
+            @click="isOpenResetPassword = false"
+          />
+          <UButton
+            color="primary"
+            label="Ya, Reset & Kirim WA"
+            :disabled="!resetPasswordWaInfo.valid"
+            :loading="loadingResetPassword"
+            @click="handleResetPassword"
+          />
+        </div>
       </template>
     </UModal>
 

@@ -25,3 +25,38 @@ export const formatCurrencyCompact = (val: string | number) => {
   }
   return formatCurrency(val)
 }
+
+export interface WaValidationResult {
+  valid: boolean
+  raw: string
+  formatted: string
+  reason?: string
+}
+
+/**
+ * Validate and normalize Indonesian WhatsApp numbers to 628xxxxxxxxxx format.
+ */
+export const validateWaNumber = (raw?: string | number | null): WaValidationResult => {
+  const str = raw === null || raw === undefined ? '' : String(raw).trim()
+  if (!str) {
+    return { valid: false, raw: '', formatted: '', reason: 'Nomor WhatsApp belum diisi' }
+  }
+  if (/[a-zA-Z]/.test(str)) {
+    return { valid: false, raw: str, formatted: '', reason: 'Format nomor WhatsApp tidak valid' }
+  }
+
+  let digits = str.replace(/[^0-9]/g, '')
+  if (digits.startsWith('0')) {
+    digits = '62' + digits.slice(1)
+  } else if (!digits.startsWith('62')) {
+    digits = '62' + digits
+  }
+
+  const valid = /^628[0-9]{8,12}$/.test(digits)
+  return {
+    valid,
+    raw: str,
+    formatted: valid ? digits : '',
+    reason: valid ? undefined : 'Nomor WhatsApp harus berupa nomor seluler Indonesia yang valid (08xx / 628xx)'
+  }
+}

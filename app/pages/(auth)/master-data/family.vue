@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { z } from 'zod'
 import type { FormSubmitEvent } from '@nuxt/ui'
+import { watchWithFilter, debounceFilter } from '@vueuse/core'
 import { perPageLimit } from '~/const/utils'
 import { genderItems, religionOptions, nationalityOptions, maritalStatusOptions, educationOptions } from '~/const/dropdown'
 
@@ -117,7 +118,12 @@ const editingId = ref<string | null>(null)
 const loading = ref(false)
 const loadingEdit = ref(false)
 const loadingToggle = ref(false)
+const loadingRegister = ref(false)
 
+const isRegisterModalOpen = ref(false)
+const registerTarget = ref<any>(null)
+
+const search = ref('')
 const selectedRT = ref()
 const currentStep = ref(0)
 
@@ -183,6 +189,7 @@ const form = reactive<FamilyCardFormSchema>({
 const columnsFamilyTable = [
   { accessorKey: 'head', header: 'Kepala Keluarga' },
   { accessorKey: 'total', header: 'Total Anggota' },
+  { id: 'is_registered', header: 'Registrasi' },
   { id: 'status', header: 'Status' },
   { accessorKey: 'spouse', header: 'Pasangan' },
   { id: 'action', header: 'Aksi' }
@@ -396,6 +403,7 @@ const getData = async () => {
   try {
     const res = await useApi('/familly/get', {
       params: {
+        search: search.value,
         rt: selectedRT.value,
         page: pagination.value.current_page,
         limit: pagination.value.per_page
@@ -665,9 +673,52 @@ const toggleFamily = async (row: any) => {
   }
 }
 
+const registerWaCheck = computed(() => validateWaNumber(registerTarget.value?.head_phone))
+
+const openRegisterModal = (row: any) => {
+  registerTarget.value = row
+  isRegisterModalOpen.value = true
+}
+
+const handleRegisterFamily = async () => {
+  if (!registerTarget.value || !registerWaCheck.value.valid) return
+
+  loadingRegister.value = true
+  try {
+    const res = await useApi(`/familly/${registerTarget.value.id}/register`, {
+      method: 'POST'
+    })
+
+    if (res.status === 1) {
+      toast.add({
+        title: 'Registrasi keluarga berhasil dan pesan WA telah dikirim',
+        color: 'success'
+      })
+      isRegisterModalOpen.value = false
+      getData()
+    }
+  } catch (err: any) {
+    toast.add({
+      title: err?.data?.message || err?.message || 'Gagal mendaftarkan keluarga',
+      color: 'error'
+    })
+  } finally {
+    loadingRegister.value = false
+  }
+}
+
 // =========================
 // WATCH
 // =========================
+
+watchWithFilter(
+  search,
+  () => {
+    pagination.value.current_page = 1
+    getData()
+  },
+  { eventFilter: debounceFilter(400) }
+)
 
 watch(
   () => pagination.value.per_page,
@@ -695,7 +746,13 @@ onMounted(() => {
         <h2 class="text-lg font-bold text-gray-900">Manajemen Data Keluarga</h2>
       </div>
 
-      <div class="flex items-center gap-3">
+      <div class="flex flex-wrap items-center gap-3">
+        <UInput
+          v-model="search"
+          icon="i-lucide-search"
+          placeholder="Cari nama kepala keluarga..."
+          class="w-64"
+        />
         <USelectMenu
           v-model="selectedRT"
           placeholder="Filter RT"
@@ -704,7 +761,7 @@ onMounted(() => {
           label-key="label"
           class="w-48"
           clear
-          @change="getData"
+          @change="pagination.current_page = 1; getData()"
         />
         <UButton
           color="neutral"
@@ -724,6 +781,16 @@ onMounted(() => {
         :columns="columnsFamilyTable"
         :loading="loading"
       >
+        <template #is_registered-cell="{ row }">
+          <UBadge
+            :color="row.original.is_registered ? 'success' : 'neutral'"
+            :variant="row.original.is_registered ? 'soft' : 'subtle'"
+            size="sm"
+            class="font-bold"
+          >
+            {{ row.original.is_registered ? 'Terdaftar' : 'Belum' }}
+          </UBadge>
+        </template>
         <template #status-cell="{ row }">
           <UBadge
             :color="row.original.is_active ? 'success' : 'error'"
@@ -745,20 +812,33 @@ onMounted(() => {
         </template>
         <template #action-cell="{ row }">
           <div class="flex gap-1">
-            <UButton
-              icon="i-lucide-pencil"
-              variant="ghost"
-              color="neutral"
-              size="sm"
-              @click="openEditModal(row.original)"
-            />
-            <UButton
-              icon="i-lucide-trash-2"
-              variant="ghost"
-              color="error"
-              size="sm"
-              @click="confirmDelete(row.original.id)"
-            />
+            <UTooltip v-if="!row.original.is_registered" text="Register & Kirim WA">
+              <UButton
+                icon="i-lucide-user-check"
+                variant="ghost"
+                color="success"
+                size="sm"
+                @click="openRegisterModal(row.original)"
+              />
+            </UTooltip>
+            <UTooltip text="Edit Data">
+              <UButton
+                icon="i-lucide-pencil"
+                variant="ghost"
+                color="neutral"
+                size="sm"
+                @click="openEditModal(row.original)"
+              />
+            </UTooltip>
+            <UTooltip text="Hapus Data">
+              <UButton
+                icon="i-lucide-trash-2"
+                variant="ghost"
+                color="error"
+                size="sm"
+                @click="confirmDelete(row.original.id)"
+              />
+            </UTooltip>
           </div>
         </template>
       </UTable>
@@ -1311,6 +1391,101 @@ onMounted(() => {
             </div>
           </div>
         </UForm>
+      </template>
+    </UModal>
+
+    <!-- Register Confirmation Modal -->
+    <UModal v-model:open="isRegisterModalOpen" :ui="{ content: 'max-w-md' }">
+      <template #header>
+        <div class="flex items-center gap-2 font-bold text-gray-900">
+          <UIcon name="i-lucide-user-check" class="text-success-600" />
+          <span>Konfirmasi Registrasi Keluarga</span>
+        </div>
+      </template>
+
+      <template #body>
+        <div class="space-y-4">
+          <p class="text-sm text-gray-700">
+            Apakah Anda yakin ingin mendaftarkan keluarga ini (flag <strong>registered</strong> Kepala Keluarga &amp; Pasangan) dan mengirim pesan selamat datang via WhatsApp?
+          </p>
+
+          <div class="rounded-xl border border-gray-200 bg-gray-50 p-3.5 space-y-2 text-sm">
+            <div class="flex justify-between gap-2">
+              <span class="text-gray-500">Unit Rumah</span>
+              <span class="font-semibold text-gray-900 text-right">
+                {{ registerTarget?.address ? `${registerTarget.address.type} ${registerTarget.address.kavling}` : '-' }}
+              </span>
+            </div>
+            <div class="flex justify-between gap-2">
+              <span class="text-gray-500">Kepala Keluarga</span>
+              <span class="font-semibold text-gray-900 text-right">
+                {{ registerTarget?.head || '-' }}
+                <span v-if="registerTarget?.head_username" class="block text-xs font-mono text-gray-500">
+                  {{ registerTarget.head_username }}
+                </span>
+              </span>
+            </div>
+            <div v-if="registerTarget?.spouse" class="flex justify-between gap-2">
+              <span class="text-gray-500">Pasangan</span>
+              <span class="font-semibold text-gray-900 text-right">
+                {{ registerTarget.spouse }}
+                <span v-if="registerTarget?.spouse_username" class="block text-xs font-mono text-gray-500">
+                  {{ registerTarget.spouse_username }}
+                </span>
+              </span>
+            </div>
+            <div class="flex justify-between gap-2">
+              <span class="text-gray-500">Nomor WA</span>
+              <span class="font-mono font-semibold text-gray-900">
+                {{ registerTarget?.head_phone || '-' }}
+              </span>
+            </div>
+          </div>
+
+          <div
+            v-if="!registerWaCheck.valid"
+            class="flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800"
+          >
+            <UIcon name="i-lucide-alert-triangle" class="w-5 h-5 shrink-0 text-amber-600 mt-0.5" />
+            <div>
+              <p class="font-semibold">Nomor WhatsApp tidak valid</p>
+              <p class="text-xs mt-0.5">
+                {{ registerWaCheck.reason }}. Silakan lengkapi atau perbaiki nomor HP Kepala Keluarga melalui menu Edit terlebih dahulu.
+              </p>
+            </div>
+          </div>
+
+          <div
+            v-else
+            class="flex items-start gap-2.5 rounded-xl border border-success-200 bg-success-50 p-3 text-sm text-success-800"
+          >
+            <UIcon name="i-lucide-check-circle-2" class="w-5 h-5 shrink-0 text-success-600 mt-0.5" />
+            <div>
+              <p class="font-semibold">Nomor WhatsApp valid</p>
+              <p class="text-xs mt-0.5">
+                Pesan selamat datang akan dikirim ke <span class="font-mono font-semibold">{{ registerWaCheck.formatted }}</span>.
+              </p>
+            </div>
+          </div>
+        </div>
+      </template>
+
+      <template #footer>
+        <div class="flex justify-end gap-2 w-full">
+          <UButton
+            variant="ghost"
+            color="neutral"
+            label="Batal"
+            @click="isRegisterModalOpen = false"
+          />
+          <UButton
+            color="success"
+            label="Ya, Register & Kirim WA"
+            :disabled="!registerWaCheck.valid"
+            :loading="loadingRegister"
+            @click="handleRegisterFamily"
+          />
+        </div>
       </template>
     </UModal>
   </div>

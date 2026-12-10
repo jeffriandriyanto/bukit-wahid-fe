@@ -80,6 +80,9 @@ export const useCitizen = () => {
   const loadingEdit = ref(false)
   const isOpenPassword = ref(false)
   const passwordTargetId = ref<string | null>(null)
+  const isOpenResetPassword = ref(false)
+  const resetPasswordTarget = ref<any>(null)
+  const loadingResetPassword = ref(false)
   const isFilterModalOpen = ref(false)
 
   // --- File Upload ---
@@ -395,6 +398,70 @@ export const useCitizen = () => {
     }
   }
 
+  const resolveCitizenWa = (row: any) => {
+    const selfCheck = validateWaNumber(row?.phone)
+    if (selfCheck.valid) {
+      return {
+        ...selfCheck,
+        source: 'self' as const,
+        headName: null as string | null
+      }
+    }
+
+    const headProfile = row?.familly_member?.familly?.head?.profile
+    const headCheck = validateWaNumber(headProfile?.phone)
+    if (headCheck.valid) {
+      return {
+        ...headCheck,
+        source: 'head' as const,
+        headName: (headProfile?.name as string) || null
+      }
+    }
+
+    return {
+      valid: false,
+      raw: row?.phone || headProfile?.phone || '',
+      formatted: '',
+      reason: selfCheck.reason || 'Nomor WhatsApp warga maupun Kepala Keluarga belum diisi atau tidak valid',
+      source: 'none' as const,
+      headName: null as string | null
+    }
+  }
+
+  const resetPasswordWaInfo = computed(() => resolveCitizenWa(resetPasswordTarget.value))
+
+  const openResetPasswordModal = (row: any) => {
+    resetPasswordTarget.value = row
+    isOpenResetPassword.value = true
+  }
+
+  const handleResetPassword = async () => {
+    if (!resetPasswordTarget.value || !resetPasswordWaInfo.value.valid) return
+
+    try {
+      loadingResetPassword.value = true
+      const res = await useApi(
+        `/resident/${resetPasswordTarget.value.id}/reset-password`,
+        { method: 'POST' }
+      )
+
+      if (res.status === 1) {
+        toast.add({
+          title: 'Password berhasil direset ke default dan dikirim via WhatsApp',
+          color: 'success'
+        })
+        isOpenResetPassword.value = false
+      }
+    } catch (err: any) {
+      toast.add({
+        title: err?.data?.message || err?.message || 'Gagal mereset password',
+        color: 'error'
+      })
+    } finally {
+      loadingResetPassword.value = false
+    }
+  }
+
   // --- Filter Actions ---
   const applyFilters = () => {
     selectedRT.value = tempRT.value
@@ -522,6 +589,10 @@ export const useCitizen = () => {
     loading,
     loadingEdit,
     isOpenPassword,
+    isOpenResetPassword,
+    resetPasswordTarget,
+    loadingResetPassword,
+    resetPasswordWaInfo,
     isFilterModalOpen,
     // File Upload
     avatarFile,
@@ -564,6 +635,8 @@ export const useCitizen = () => {
     // Password Actions
     openPasswordModal,
     handleUpdatePassword,
+    openResetPasswordModal,
+    handleResetPassword,
     // Filter Actions
     applyFilters,
     resetFilters,
