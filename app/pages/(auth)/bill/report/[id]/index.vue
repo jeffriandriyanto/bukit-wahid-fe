@@ -28,6 +28,8 @@ const canManageOtherBill = computed(() => {
 // --- STATE ---
 const UCheckbox = resolveComponent('UCheckbox')
 const loading = ref(false)
+const downloadingInvoice = ref(false)
+const totalAllUnpaid = ref(0)
 const detailData = ref<any[]>([])
 const filterType = ref('Semua')
 const filterMonth = ref()
@@ -358,9 +360,52 @@ const getCategoryParam = () => {
   return undefined
 }
 
+const fetchTotalUnpaid = async () => {
+  try {
+    const res = await useApi(`/finance/bill-detail/${userId}`, {
+      method: 'GET',
+      silent: true
+    })
+    if (res.status === 1 && res.data) {
+      totalAllUnpaid.value = Number(res.data.unpaid || 0)
+    }
+  } catch (err) {
+    console.error('Fetch total unpaid error:', err)
+  }
+}
+
+const downloadInvoice = async () => {
+  downloadingInvoice.value = true
+  try {
+    const blob = await useApi<Blob>(`/finance/bill/${userId}/invoice`, {
+      method: 'GET',
+      responseType: 'blob',
+      headers: { Accept: 'application/pdf' }
+    })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    const safeName = String(userName).trim().replace(/[^a-zA-Z0-9_-]+/g, '_') || 'Warga'
+    link.href = url
+    link.download = `Tagihan_${safeName}.pdf`
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    URL.revokeObjectURL(url)
+  } catch (err: any) {
+    toast.add({
+      title: 'Gagal mengunduh tagihan',
+      description: err?.message || 'Tidak dapat membuat PDF tagihan.',
+      color: 'error'
+    })
+  } finally {
+    downloadingInvoice.value = false
+  }
+}
+
 const fetchDetail = async () => {
   loading.value = true
   try {
+    fetchTotalUnpaid()
     const params: any = {
       page: pagination.value.current_page,
       limit: pagination.value.per_page
@@ -588,7 +633,17 @@ onMounted(() => {
         </div>
       </div>
 
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
+        <UButton
+          v-if="canManageOtherBill"
+          color="neutral"
+          variant="outline"
+          icon="i-lucide-file-down"
+          label="Download Tagihan"
+          :loading="downloadingInvoice"
+          :disabled="totalAllUnpaid <= 0"
+          @click="downloadInvoice"
+        />
         <UButton
           v-if="canManageOtherBill"
           color="primary"
