@@ -122,10 +122,17 @@ const loadingRegister = ref(false)
 
 const isRegisterModalOpen = ref(false)
 const registerTarget = ref<any>(null)
+const registerModalMode = ref<'register' | 'resend'>('register')
 
 const search = ref('')
 const selectedRT = ref()
+const selectedWelcomeWa = ref<string | undefined>(undefined)
 const currentStep = ref(0)
+
+const welcomeWaFilterOptions = [
+  { key: 'not_sent', label: 'Terdaftar - WA Belum Terkirim' },
+  { key: 'sent', label: 'WA Terkirim' }
+]
 
 const dataFamilyCard = ref<any[]>([])
 const completedSteps = ref<number[]>([])
@@ -190,6 +197,7 @@ const columnsFamilyTable = [
   { accessorKey: 'head', header: 'Kepala Keluarga' },
   { accessorKey: 'total', header: 'Total Anggota' },
   { id: 'is_registered', header: 'Registrasi' },
+  { id: 'welcome_wa', header: 'Welcome WA' },
   { id: 'status', header: 'Status' },
   { accessorKey: 'spouse', header: 'Pasangan' },
   { id: 'action', header: 'Aksi' }
@@ -405,6 +413,7 @@ const getData = async () => {
       params: {
         search: search.value,
         rt: selectedRT.value,
+        welcome_wa: selectedWelcomeWa.value,
         page: pagination.value.current_page,
         limit: pagination.value.per_page
       }
@@ -675,23 +684,31 @@ const toggleFamily = async (row: any) => {
 
 const registerWaCheck = computed(() => validateWaNumber(registerTarget.value?.head_phone))
 
-const openRegisterModal = (row: any) => {
+const openRegisterModal = (row: any, actionMode: 'register' | 'resend' = 'register') => {
   registerTarget.value = row
+  registerModalMode.value = actionMode
   isRegisterModalOpen.value = true
 }
 
 const handleRegisterFamily = async () => {
   if (!registerTarget.value || !registerWaCheck.value.valid) return
 
+  const isResend = registerModalMode.value === 'resend'
+  const endpoint = isResend
+    ? `/familly/${registerTarget.value.id}/resend-welcome-wa`
+    : `/familly/${registerTarget.value.id}/register`
+
   loadingRegister.value = true
   try {
-    const res = await useApi(`/familly/${registerTarget.value.id}/register`, {
+    const res = await useApi(endpoint, {
       method: 'POST'
     })
 
     if (res.status === 1) {
       toast.add({
-        title: 'Registrasi keluarga berhasil dan pesan WA telah dikirim',
+        title: isResend
+          ? 'Pesan welcome WhatsApp berhasil dikirim ulang'
+          : 'Registrasi keluarga berhasil dan pesan WA telah dikirim',
         color: 'success'
       })
       isRegisterModalOpen.value = false
@@ -699,7 +716,7 @@ const handleRegisterFamily = async () => {
     }
   } catch (err: any) {
     toast.add({
-      title: err?.data?.message || err?.message || 'Gagal mendaftarkan keluarga',
+      title: err?.data?.message || err?.message || (isResend ? 'Gagal mengirim ulang pesan WA' : 'Gagal mendaftarkan keluarga'),
       color: 'error'
     })
   } finally {
@@ -763,6 +780,16 @@ onMounted(() => {
           clear
           @change="pagination.current_page = 1; getData()"
         />
+        <USelectMenu
+          v-model="selectedWelcomeWa"
+          placeholder="Filter Welcome WA"
+          :items="welcomeWaFilterOptions"
+          value-key="key"
+          label-key="label"
+          class="w-56"
+          clear
+          @change="pagination.current_page = 1; getData()"
+        />
         <UButton
           color="neutral"
           icon="i-lucide-plus-circle"
@@ -789,6 +816,46 @@ onMounted(() => {
             class="font-bold"
           >
             {{ row.original.is_registered ? 'Terdaftar' : 'Belum' }}
+          </UBadge>
+        </template>
+        <template #welcome_wa-cell="{ row }">
+          <UBadge
+            v-if="!row.original.is_registered"
+            color="neutral"
+            variant="subtle"
+            size="sm"
+          >
+            -
+          </UBadge>
+          <UBadge
+            v-else-if="row.original.welcome_wa_sent"
+            color="success"
+            variant="soft"
+            size="sm"
+            class="font-semibold"
+          >
+            <UIcon name="i-lucide-check-circle-2" class="w-3.5 h-3.5 mr-1" />
+            Terkirim
+          </UBadge>
+          <UBadge
+            v-else-if="row.original.welcome_wa_status === 'failed'"
+            color="error"
+            variant="subtle"
+            size="sm"
+            class="font-semibold"
+          >
+            <UIcon name="i-lucide-x-circle" class="w-3.5 h-3.5 mr-1" />
+            Gagal Kirim
+          </UBadge>
+          <UBadge
+            v-else
+            color="warning"
+            variant="subtle"
+            size="sm"
+            class="font-semibold"
+          >
+            <UIcon name="i-lucide-clock" class="w-3.5 h-3.5 mr-1" />
+            Belum Terkirim
           </UBadge>
         </template>
         <template #status-cell="{ row }">
@@ -818,7 +885,16 @@ onMounted(() => {
                 variant="ghost"
                 color="success"
                 size="sm"
-                @click="openRegisterModal(row.original)"
+                @click="openRegisterModal(row.original, 'register')"
+              />
+            </UTooltip>
+            <UTooltip v-else-if="!row.original.welcome_wa_sent" text="Kirim Ulang Welcome WA">
+              <UButton
+                icon="i-lucide-send"
+                variant="ghost"
+                color="warning"
+                size="sm"
+                @click="openRegisterModal(row.original, 'resend')"
               />
             </UTooltip>
             <UTooltip text="Edit Data">
@@ -1398,15 +1474,23 @@ onMounted(() => {
     <UModal v-model:open="isRegisterModalOpen" :ui="{ content: 'max-w-md' }">
       <template #header>
         <div class="flex items-center gap-2 font-bold text-gray-900">
-          <UIcon name="i-lucide-user-check" class="text-success-600" />
-          <span>Konfirmasi Registrasi Keluarga</span>
+          <UIcon
+            :name="registerModalMode === 'resend' ? 'i-lucide-send' : 'i-lucide-user-check'"
+            :class="registerModalMode === 'resend' ? 'text-warning-600' : 'text-success-600'"
+          />
+          <span>{{ registerModalMode === 'resend' ? 'Konfirmasi Kirim Ulang Welcome WA' : 'Konfirmasi Registrasi Keluarga' }}</span>
         </div>
       </template>
 
       <template #body>
         <div class="space-y-4">
           <p class="text-sm text-gray-700">
-            Apakah Anda yakin ingin mendaftarkan keluarga ini (flag <strong>registered</strong> Kepala Keluarga &amp; Pasangan) dan mengirim pesan selamat datang via WhatsApp?
+            <template v-if="registerModalMode === 'resend'">
+              Apakah Anda yakin ingin mengirim ulang pesan selamat datang (Welcome WA) beserta informasi akun kepada keluarga ini?
+            </template>
+            <template v-else>
+              Apakah Anda yakin ingin mendaftarkan keluarga ini (flag <strong>registered</strong> Kepala Keluarga &amp; Pasangan) dan mengirim pesan selamat datang via WhatsApp?
+            </template>
           </p>
 
           <div class="rounded-xl border border-gray-200 bg-gray-50 p-3.5 space-y-2 text-sm">
@@ -1479,8 +1563,8 @@ onMounted(() => {
             @click="isRegisterModalOpen = false"
           />
           <UButton
-            color="success"
-            label="Ya, Register & Kirim WA"
+            :color="registerModalMode === 'resend' ? 'warning' : 'success'"
+            :label="registerModalMode === 'resend' ? 'Ya, Kirim Ulang WA' : 'Ya, Register & Kirim WA'"
             :disabled="!registerWaCheck.valid"
             :loading="loadingRegister"
             @click="handleRegisterFamily"
