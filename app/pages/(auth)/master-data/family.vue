@@ -888,11 +888,11 @@ onMounted(() => {
                 @click="openRegisterModal(row.original, 'register')"
               />
             </UTooltip>
-            <UTooltip v-else-if="!row.original.welcome_wa_sent" text="Kirim Ulang Welcome WA">
+            <UTooltip v-else text="Kirim Ulang Welcome WA">
               <UButton
                 icon="i-lucide-send"
                 variant="ghost"
-                color="warning"
+                :color="row.original.welcome_wa_sent ? 'neutral' : 'warning'"
                 size="sm"
                 @click="openRegisterModal(row.original, 'resend')"
               />
